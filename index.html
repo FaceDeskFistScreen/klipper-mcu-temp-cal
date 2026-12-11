@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klipper MCU temperature calibration</title>
+<meta name="description" content="Calibrate Klipper temperature_mcu sensors from klippy.log files, entirely in your browser.">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main class="viz-root">
+  <header>
+    <h1>Klipper MCU temperature calibration</h1>
+    <p class="lede">Works out <code>sensor_temperature1/2</code> and <code>sensor_adc1/2</code> for each
+      <code>temperature_mcu</code> sensor from your <code>klippy.log</code> files.
+      Your logs stay in your browser and are never uploaded.</p>
+  </header>
+
+  <section id="drop" class="drop" tabindex="0" role="button" aria-label="Choose klippy.log files">
+    <p><strong>Drop klippy.log files here</strong> or click to choose.</p>
+    <p class="hint">Rotated logs (<code>klippy.log.1</code>, <code>.2</code> …) and <code>.gz</code> files are fine. Add the one that holds a cold power-on.</p>
+    <input id="file" type="file" multiple hidden>
+  </section>
+  <ul id="files" class="files"></ul>
+
+  <details class="options" open>
+    <summary>Options</summary>
+    <div class="grid">
+      <label>Cold point
+        <select id="opt-mode">
+          <option value="boot">Power-on snapshot (chip temperature)</option>
+          <option value="settled">Warmed-up readings only (closer to air temperature)</option>
+        </select>
+      </label>
+      <label>Default slope, mV/°C <input id="opt-slope" type="number" step="0.01" value="3.97"></label>
+      <label>Room sensors must agree within, °C <input id="opt-tol" type="number" step="0.1" value="1.5"></label>
+      <label>Heater off for at least, min <input id="opt-cool" type="number" step="1" value="30"></label>
+      <label>Max reference drift, °C/min <input id="opt-drift" type="number" step="0.05" value="0.2"></label>
+      <label>Ignore after power-on, min <input id="opt-settle" type="number" step="1" value="20"></label>
+      <label>Span needed to fit a slope, °C <input id="opt-span" type="number" step="1" value="20"></label>
+      <label class="check"><input id="opt-nozzles" type="checkbox" checked> Only use readings with every nozzle heater off</label>
+    </div>
+    <p class="hint">The default slope (3.97 mV/°C, rising) was measured on Snapmaker U1 AT32F415 toolhead boards. It is only used when the logs lack enough temperature span.</p>
+  </details>
+
+  <p><button id="run" disabled>Calculate</button> <span id="status" role="status"></span></p>
+
+  <section id="out" hidden>
+    <h2>Results</h2>
+    <div id="notes"></div>
+    <div id="cards"></div>
+    <h2>Config</h2>
+    <p class="hint">Replace your <code>[temperature_sensor …]</code> sections with these, then restart Klipper.</p>
+    <div class="cfgwrap"><pre id="cfg"></pre><button id="copy" class="small">Copy</button></div>
+  </section>
+
+  <details class="howto" open>
+    <summary>How to collect good data</summary>
+    <ol>
+      <li>Define a <code>[temperature_sensor …]</code> with <code>sensor_type: temperature_mcu</code> for each MCU you want (no calibration lines needed yet). For example:
+<pre># One section per MCU. sensor_mcu is the name from its [mcu ...] section:
+# "mcu" for the main board, or e.g. "EBBCan" for an [mcu EBBCan] toolhead.
+[temperature_sensor mcu_main]
+sensor_type: temperature_mcu
+sensor_mcu: mcu
+
+[temperature_sensor mcu_toolhead]
+sensor_type: temperature_mcu
+sensor_mcu: EBBCan
+# Leave sensor_temperature1/2 and sensor_adc1/2 out for now.
+# This page works them out and gives you the lines to paste here.</pre>
+Until you paste in the results, the readings can look badly wrong. On the Snapmaker U1 they run backwards and sit around 60&nbsp;°C off.</li>
+      <li>Leave the printer powered off for 4+ hours so every board is at room temperature, then power it on. The first Stats lines after boot are the cold point.</li>
+      <li>Klipper only writes Stats lines while something is active. To log the warm-up while idle, set any heater to a target it already exceeds, for example <code>SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=1</code>, and leave it 30 minutes.</li>
+      <li>For the slope, heat the enclosure with the nozzle heaters off (bed or chamber heater) and hold it until temperatures level off for 20+ minutes. A slow cool-down afterwards adds more points.</li>
+      <li>Download <code>klippy.log</code> (and rotated copies) from Fluidd or Mainsail and drop them above.</li>
+    </ol>
+    <p class="hint">Each MCU is compared with the thermistor wired to the same board (a toolhead's own nozzle), so this works best for toolhead boards. A mainboard with no thermistor of its own only gets the power-on point plus the default slope.</p>
+  </details>
+
+  <footer>
+    <p>MIT licensed. <span id="ver"></span></p>
+  </footer>
+  <div id="tip" class="tip" hidden></div>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
